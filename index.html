@@ -486,7 +486,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/fireba
 import { getAuth, initializeAuth, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword,
          sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import { getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
-         CACHE_SIZE_UNLIMITED, doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, addDoc }
+         CACHE_SIZE_UNLIMITED, doc, getDoc, setDoc, collection, getDocs, writeBatch, deleteDoc, addDoc,
+         onSnapshot, query, where, deleteField, FieldPath }
          from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 
 const CFG = {
@@ -507,7 +508,7 @@ const CFG = {
 };
 
 /* Số hỗ trợ — dùng lại ở nút nổi 📞 Hotline và ở các màn hình cổng. */
-const APP_VER = "2026-12-10-HD108";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
+const APP_VER = "2026-12-11-HD109";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
 const HOTLINE = (CFG.hotline||"").replace(/[^\d+]/g,"");
 const soDep   = t => t.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const DONG_HOTRO = HOTLINE ? `<p class="xs mo" style="text-align:center;margin-top:16px">Cần hỗ trợ hoặc chỉnh sửa? `
@@ -609,10 +610,39 @@ function tinhBan(){
   if(JSON.stringify(CH) !== SH.__ch) STORE.ban.add("cauhinh");
 }
 
+/* [HD109] trường _t chỉ để đánh dấu giờ đổi trên máy chủ, không giữ trên máy */
+function boT(o){ delete o._t; return o; }
+function giong(a, b){ return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(k=>JSON.stringify(a[k]) === JSON.stringify(b[k])); }
+/* [HD109] nhận 1 bản ghi từ máy chủ (máy khác vừa đổi). Trả về true nếu dữ liệu trên máy đổi. */
+function nhanVe(c, kieu, id, d){
+  if((XOA[c]||[]).includes(id)) return false;          // máy này đang chờ xoá
+  const i  = DB[c].findIndex(x=>x.id===id);
+  const o  = i < 0 ? null : DB[c][i];
+  const cu = SH[c]?.[id];
+  if(kieu === "removed"){
+    if(!o) return false;
+    if(cu === JSON.stringify(o)){ DB[c].splice(i,1); STORE.datSH(c,id,undefined); return true; }
+    STORE.datSH(c,id,undefined); return false;           // đang sửa dở: lần ghi sau ghi đủ lại bản ghi
+  }
+  const j = JSON.stringify(d);
+  if(!o){ DB[c].push(d); STORE.datSH(c,id,j); return true; }
+  if(cu === JSON.stringify(o)){                           // máy này không sửa gì: lấy bản máy chủ
+    if(cu === j || giong(o, d)) return false;
+    DB[c][i] = d; STORE.datSH(c,id,j); return true;
+  }
+  let b = {}; try{ b = cu === undefined ? {} : (JSON.parse(cu) || {}); }catch(e){}
+  new Set([...Object.keys(b), ...Object.keys(d), ...Object.keys(o)]).forEach(k=>{
+    if(JSON.stringify(o[k]) !== JSON.stringify(b[k])) return;    // trường máy này đã sửa: giữ
+    if(d[k] === undefined) delete o[k]; else o[k] = d[k];
+  });
+  STORE.datSH(c,id, giong(o, d) ? JSON.stringify(o) : j); return true;
+}
+
 const STORE = {
   ban:new Set(), dangGhi:false, hen:null, cho:false, henBS:null,
 
   async nap(){
+    this.dungNghe();   /* [HD109] tắt nghe của lần nạp trước */
     const banSao = docBanSao();
     try{
       const rs = await Promise.all(COLS.map(c=>getDocs(collection(fdb, duong(c)))));
@@ -622,7 +652,7 @@ const STORE = {
          Không chặn ở đây là app ghi đè bản sao trên máy bằng dữ liệu rỗng — mất sạch. */
       if(tuCache && tong === 0 && banSao) throw new Error("cache-rong");
       if(tuCache && tong === 0) throw new Error("bv4-chua-co-du-lieu");   /* [BV4] máy chưa từng tải dữ liệu + mạng rớt: không mở trắng trơn */
-      COLS.forEach((c,i)=>{ DB[c] = rs[i].docs.map(d=>({id:d.id, ...d.data()})); });
+      COLS.forEach((c,i)=>{ DB[c] = rs[i].docs.map(d=>boT({id:d.id, ...d.data()})); });
       try{
         const cd = await getDoc(doc(fdb, duong("cauhinh"), "main"));
         CH = cd.exists() ? cd.data() : {};
@@ -630,6 +660,7 @@ const STORE = {
       chup(); XOA={}; this.ban.clear();
       luuBanSao();
       if(tuCache) toast("Đang dùng dữ liệu lưu trên máy — chưa có mạng");
+      this.nghe(tuCache && banSao && banSao.t ? banSao.t : Date.now());   /* [HD109] */
       return true;
     }catch(e){
       if(e && e.code === "permission-denied") throw e;   /* [BV4] máy chủ CHỐI (hết hạn / bị khoá / giờ máy sai) ⇒ KHÔNG mở bằng bản lưu trên máy */
@@ -637,6 +668,7 @@ const STORE = {
         COLS.forEach(k=>DB[k] = banSao.DB[k] || []); CH = banSao.CH || {};
         chup(); XOA={}; this.ban.clear();
         toast("Đang dùng dữ liệu lưu trên máy — chưa có mạng");
+        this.nghe(banSao.t || Date.now());   /* [HD109] */
         return true;
       }
       throw e;
@@ -662,11 +694,25 @@ const STORE = {
     if(this.dangGhi || !UID) return;
     if(SH.__ch === undefined) return;   /* [BV4] chưa nạp dữ liệu lần nào (ảnh chụp trống) ⇒ KHÔNG ghi gì, tránh ghi đè cấu hình nhà xe bằng {} */
     const viec = [];                                   // gom việc cần ghi
+    /* [HD109] bản ghi đã có trên máy chủ: chỉ gửi những trường máy này đổi (mergeFields),
+       không ghi đè cả bản ghi ⇒ máy mở lâu không xoá sửa của máy khác. Bản ghi mới: ghi đủ. */
+    const tach = (cu, o)=>{
+      if(cu === undefined) return { du:{...o, _t:Date.now()} };
+      let b; try{ b = JSON.parse(cu) || {}; }catch(e){ return { du:{...o, _t:Date.now()} }; }
+      const pl = {}, f = [];
+      new Set([...Object.keys(b), ...Object.keys(o)]).forEach(k=>{
+        if(k === "_t" || JSON.stringify(b[k]) === JSON.stringify(o[k])) return;
+        pl[k] = (o[k] === undefined) ? deleteField() : o[k]; f.push(new FieldPath(k));
+      });
+      if(!f.length) return null;
+      pl._t = Date.now(); f.push(new FieldPath("_t"));
+      return { pl, f };
+    };
     for(const c of COLS){
-      for(const o of DB[c]){ const j=JSON.stringify(o); if(SH[c]?.[o.id]!==j) viec.push(["set",duong(c),o.id,o]); }
+      for(const o of DB[c]){ const j=JSON.stringify(o); if(SH[c]?.[o.id]!==j){ const t = tach(SH[c]?.[o.id], o); if(t) viec.push(["set",duong(c),o.id,t]); else SH[c][o.id] = j; } }
       for(const id of (XOA[c]||[])) viec.push(["del",duong(c),id]);
     }
-    if(JSON.stringify(CH)!==SH.__ch) viec.push(["set",duong("cauhinh"),"main",CH]);
+    if(JSON.stringify(CH)!==SH.__ch){ const t = tach(SH.__ch, CH); if(t){ if(t.pl) delete t.pl._t, t.f.pop(); else delete t.du._t; viec.push(["set",duong("cauhinh"),"main",t]); } else SH.__ch = JSON.stringify(CH); }
     const n = viec.length;
     if(!n){ tinhBan(); capNhatNutLuu(); return; }
 
@@ -676,12 +722,12 @@ const STORE = {
     anh.__ch = JSON.stringify(CH);
     const daGuiXoa = {}; COLS.forEach(c=>daGuiXoa[c] = [...(XOA[c]||[])]);
 
-    this.dangGhi = true; capNhatNutLuu();
+    this.dangGhi = true; this.moi = []; capNhatNutLuu();
     try{
       const lo = [];
       for(let i=0;i<n;i+=400){                         // Firestore giới hạn 500 thao tác / lô
         const b = writeBatch(fdb);
-        viec.slice(i,i+400).forEach(([kieu,d,id,o])=> kieu==="set" ? b.set(doc(fdb,d,id),o) : b.delete(doc(fdb,d,id)));
+        viec.slice(i,i+400).forEach(([kieu,d,id,t])=> kieu==="set" ? (t.du ? b.set(doc(fdb,d,id),t.du) : b.set(doc(fdb,d,id),t.pl,{mergeFields:t.f})) : b.delete(doc(fdb,d,id)));   /* [HD109] */
         lo.push(b.commit());
       }
       lo.forEach(p=>p.catch(()=>{}));                  // tránh cảnh báo promise treo
@@ -699,6 +745,7 @@ const STORE = {
         return;
       }
       SH = anh;
+      (this.moi||[]).forEach(([c,id,v])=>{ if(v === undefined) delete SH[c][id]; else SH[c][id] = v; });   /* [HD109] giữ bản máy chủ nhận được trong lúc đang ghi */
       COLS.forEach(c=>{ const g = new Set(daGuiXoa[c]); XOA[c] = (XOA[c]||[]).filter(id=>!g.has(id)); });
       tinhBan(); luuBanSao();
       if(xong === true){ this.cho = false; if(!im) toast("Đã lưu " + n + " thay đổi"); }
@@ -708,7 +755,29 @@ const STORE = {
         if(!im) toast("Đã lưu vào máy — tự gửi lên khi có mạng");
       }
     }catch(e){ toast("Chưa lưu được — sẽ thử lại khi có mạng", 1); console.error(e); }
-    finally{ this.dangGhi = false; capNhatNutLuu(); }
+    finally{ this.dangGhi = false; this.moi = []; capNhatNutLuu(); }
+  },
+  /* [HD109] Nghe thay đổi của máy khác. Chỉ hỏi những bản ghi đổi từ lúc mở app (trường _t = giờ ghi)
+     ⇒ không đọc lại toàn bộ. Bản ghi máy này đang sửa dở: giữ trường mình sửa, nhận các trường còn lại. */
+  huyNghe:[], henVe:null, moi:[],
+  dungNghe(){ this.huyNghe.forEach(f=>{ try{ f(); }catch(e){} }); this.huyNghe = []; },
+  datSH(c, id, v){ if(v === undefined) delete SH[c][id]; else SH[c][id] = v; if(this.dangGhi) this.moi.push([c,id,v]); },
+  nghe(tu){
+    this.dungNghe();
+    const moc = Math.max(0, (tu||Date.now()) - 1800000);   // lùi 30 phút cho chắc (giờ máy lệch nhẹ)
+    COLS.forEach(c=>{
+      const q = query(collection(fdb, duong(c)), where("_t", ">", moc));
+      this.huyNghe.push(onSnapshot(q, snap=>{
+        let doi = false;
+        snap.docChanges().forEach(ch=>{
+          if(ch.doc.metadata.hasPendingWrites) return;       // ghi của chính máy này chưa lên máy chủ
+          if(nhanVe(c, ch.type, ch.doc.id, boT({id:ch.doc.id, ...ch.doc.data()}))) doi = true;
+        });
+        if(!doi) return;
+        tinhBan(); capNhatNutLuu(); luuBanSao();
+        clearTimeout(this.henVe); this.henVe = setTimeout(()=>{ try{ veTatCa(); }catch(e){} }, 300);
+      }, e=>{ console.warn("nghe", c, e && e.code); }));
+    });
   },
   ghiMem(){ clearTimeout(this.hen); this.hen = setTimeout(()=>this.ghi(true), 1500); }  // không chặn giao diện
 };
@@ -964,6 +1033,7 @@ const CHIA = new URLSearchParams(location.search).get("ct");   // link tra cứu
 onAuthStateChanged(auth, async u=>{
   if(CHIA) return;
   if(!u){ try{ if(window.BV5) window.BV5.dung(); }catch(e){}   /* [BV5] */
+    try{ STORE.dungNghe(); }catch(e){}   /* [HD109] */
     UID=null; try{ if(window.BV4) window.BV4.henHetHan("hd", 0); }catch(e){} $("#topbar").style.display="none"; $("#nav").style.display="none"; return congDangNhap(); }   /* [BV4] */
   UID = u.uid;
   try{ if(window.BV5) window.BV5.batDau(bv5Ctx()); }catch(e){}   /* [BV5] nghe lệnh Quản Trị + giấy phép tức thì */
@@ -2242,7 +2312,7 @@ if(CHIA) xemLinkChiaSe(CHIA);
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-const APP_ID = "hd", APP_VERSION = "2026-12-10-HD108";
+const APP_ID = "hd", APP_VERSION = "2026-12-11-HD109";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
@@ -4568,7 +4638,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, setDoc, writeBatch, onSnapshot, serverTimestamp, increment, Bytes } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2026-12-10-HD108", ver:"GTT3" };
+const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2026-12-11-HD109", ver:"GTT3" };
 if (window.__GTT__) return;
 const API = window.__GTT__ = { ver: GT.ver, app: GT.app };
 const PROJ = "so-no-cc57a";
