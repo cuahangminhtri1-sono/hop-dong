@@ -508,7 +508,7 @@ const CFG = {
 };
 
 /* Số hỗ trợ — dùng lại ở nút nổi 📞 Hotline và ở các màn hình cổng. */
-const APP_VER = "2026-12-14-HD110";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
+const APP_VER = "2026-12-16-HD111";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
 const HOTLINE = (CFG.hotline||"").replace(/[^\d+]/g,"");
 const soDep   = t => t.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const DONG_HOTRO = HOTLINE ? `<p class="xs mo" style="text-align:center;margin-top:16px">Cần hỗ trợ hoặc chỉnh sửa? `
@@ -565,11 +565,11 @@ const esc = s => String(s??"").replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','
 const nid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const num = v => { const n = Number(String(v??"").replace(/[^\d.-]/g,"")); return isFinite(n)?n:0; };
 const tien = v => num(v).toLocaleString("vi-VN");
-const hnay = () => new Date().toISOString().slice(0,10);
+const hnay = () => { const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };   /* [HD111] ngày theo giờ VN (trước dùng giờ UTC: 0h–7h sáng ra hôm qua) */
 const ngayVN = s => s ? s.slice(0,10).split("-").reverse().join("/") : "";
 const gioVN  = s => s && s.length>10 ? s.slice(11,16) : "";
 const dt = s => s ? new Date(s.length>10 ? s : s+"T00:00") : null;
-const themNgay = (s,n)=>{ const d=dt(s); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); };
+const themNgay = (s,n)=>{ const d=dt(s); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };   /* [HD111] trước bị hụt 1 ngày */
 const cachNgay = (a,b)=> Math.round((dt(a)-dt(b))/864e5);
 const THU = ["CN","T2","T3","T4","T5","T6","T7"];
 const dToS = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -1112,7 +1112,7 @@ function trungLich(c){
 }
 function veLich(){
   const d0 = new Date(); d0.setDate(d0.getDate()+mocLich*7); d0.setHours(0,0,0,0);
-  const ngay = [...Array(7)].map((_,i)=>{ const d=new Date(d0); d.setDate(d.getDate()+i); return d.toISOString().slice(0,10); });
+  const ngay = [...Array(7)].map((_,i)=>{ const d=new Date(d0); d.setDate(d.getDate()+i); return dToS(d); });   /* [HD111] */
   const xe = DB.xe.filter(x=>!x.ngung);
   let h = `<div class="lich-head"><div class="fix"><span class="xs mo">${ngayVN(ngay[0]).slice(0,5)} – ${ngayVN(ngay[6]).slice(0,5)}</span></div>`;
   ngay.forEach(n=>{ const d=dt(n); h+=`<div class="cell${n===hnay()?" today":""}"><b>${d.getDate()}</b>${THU[d.getDay()]}</div>`; });
@@ -2312,7 +2312,7 @@ if(CHIA) xemLinkChiaSe(CHIA);
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-const APP_ID = "hd", APP_VERSION = "2026-12-14-HD110";
+const APP_ID = "hd", APP_VERSION = "2026-12-16-HD111";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
@@ -2895,7 +2895,7 @@ import { getFirestore, doc, getDoc, getDocs, setDoc, onSnapshot, collection } fr
     try{ const s = await getDoc(doc(db, "shares_"+APP, token)); if(!s.exists()) return; g = s.data(); }
     catch(e){ return; }   // link sai/hết hạn: trang tra cứu đã tự báo lỗi, không chèn nút
     const owner = g.ownerUid, xeId = g.xeId, bien = (g.xe && g.xe.bienSo) || "", byTX = (g.tx && g.tx.ten) || "tài xế";
-    const today  = new Date().toISOString().slice(0,10);
+    const today  = (d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`)(new Date());   /* [HD111] */
 
     const s2 = document.createElement("style"); s2.textContent = `
 #gpsDrv{position:fixed;left:0;right:0;bottom:0;z-index:2147482900;background:#111826;border-top:1px solid #263042;padding:12px 14px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -6px 22px rgba(0,0,0,.45);font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
@@ -3440,7 +3440,7 @@ import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, serv
   const dToS = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
   const dt = s => s ? new Date(s.length>10 ? s : s+'T00:00') : null;
   const cachNgay = (a,b)=> Math.round((dt(a)-dt(b))/864e5);
-  const hnay = () => new Date().toISOString().slice(0,10);
+  const hnay = () => dToS(new Date());   /* [HD111] */
   const ngayVN = s => s ? s.slice(0,10).split('-').reverse().join('/') : '';
 
   let LICINFO = null;   // { goi, hanDen:'YYYY-MM-DD'|'', khoa:bool }  hanDen='' = vĩnh viễn
@@ -4651,7 +4651,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, setDoc, writeBatch, onSnapshot, serverTimestamp, increment, Bytes } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2026-12-14-HD110", ver:"GTT3" };
+const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2026-12-16-HD111", ver:"GTT3" };
 if (window.__GTT__) return;
 const API = window.__GTT__ = { ver: GT.ver, app: GT.app };
 const PROJ = "so-no-cc57a";
