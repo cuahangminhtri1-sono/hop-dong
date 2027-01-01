@@ -508,7 +508,7 @@ const CFG = {
 };
 
 /* Số hỗ trợ — dùng lại ở nút nổi 📞 Hotline và ở các màn hình cổng. */
-const APP_VER = "2027-01-01-HD116";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
+const APP_VER = "2027-01-01-HD117";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
 const HOTLINE = (CFG.hotline||"").replace(/[^\d+]/g,"");
 const soDep   = t => t.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const DONG_HOTRO = HOTLINE ? `<p class="xs mo" style="text-align:center;margin-top:16px">Cần hỗ trợ hoặc chỉnh sửa? `
@@ -1279,8 +1279,8 @@ function formHD(o){
       <div class="f"><label>Bắt đầu (ngày giờ) <span class="req">*</span></label><input id="hBd" type="datetime-local" value="${m.batDau||""}"></div>
       <div class="f"><label>Kết thúc <span class="req">*</span></label><input id="hKt" type="datetime-local" value="${m.ketThuc||""}"></div>
     </div>
-    <div class="f"><label>Điểm đầu <span class="req">*</span></label><input id="hDd" value="${esc(m.diemDau||"")}" placeholder="Số nhà, đường, xã/phường, tỉnh"></div>
-    <div class="f"><label>Điểm cuối <span class="req">*</span></label><input id="hDc" value="${esc(m.diemCuoi||"")}"></div>
+    <div class="f"><label>Điểm đầu <span class="req">*</span></label><input id="hDd" value="${esc(m.diemDau||"")}" placeholder="Số nhà, đường, xã/phường, tỉnh">${ChonViTri.o("hVtDau",m.viTriDau,{dc:"#hDd",nhan:"Vị trí điểm đầu",rong:"Chọn vị trí điểm đầu"})}</div>
+    <div class="f"><label>Điểm cuối <span class="req">*</span></label><input id="hDc" value="${esc(m.diemCuoi||"")}">${ChonViTri.o("hVtCuoi",m.viTriCuoi,{dc:"#hDc",nhan:"Vị trí điểm cuối",rong:"Chọn vị trí điểm cuối"})}</div>
     <div class="f"><label>Các điểm đón, trả khách trên hành trình</label>
       <textarea id="hDon" placeholder="Mỗi điểm một dòng">${esc((m.diemDon||[]).join("\n"))}</textarea>
       <div class="hint">Xe hợp đồng chỉ được đón, trả đúng những điểm ghi trong hợp đồng.</div></div>
@@ -1307,7 +1307,7 @@ function formHD(o){
     if(!d.ma||!d.khId||!d.batDau||!d.diemDau||!d.diemCuoi) return toast("Còn thiếu ô có dấu *",1);
     const moi = !d.id; STORE.luu("hopdong", d);
     if(moi) STORE.luu("chuyen", { hdId:d.id, xeId:d.xeId, batDau:d.batDau, ketThuc:d.ketThuc,
-        diemDau:d.diemDau, diemCuoi:d.diemCuoi, doanhThu:d.giaTri, trangThai:"kh", hanhKhach:[] });
+        diemDau:d.diemDau, diemCuoi:d.diemCuoi, viTriDau:d.viTriDau, viTriCuoi:d.viTriCuoi, doanhThu:d.giaTri, trangThai:"kh", hanhKhach:[] });
     STORE.ghi(); dongSheet(); veTatCa(); toast(moi?"Đã lập hợp đồng và xếp 1 chuyến":"Đã lưu hợp đồng");
   };
   if(o){
@@ -1319,7 +1319,7 @@ function formHD(o){
       STORE.xoa("hopdong",o.id); STORE.ghi(); dongSheet(); veTatCa(); };
   }
   function docHD(cu){ return { ...cu, id:cu.id||"", ma:val("hMa"), ngayKy:val("hKy"), loai:val("hLoai"), khId:val("hKh"),
-    batDau:val("hBd"), ketThuc:val("hKt"), diemDau:val("hDd"), diemCuoi:val("hDc"),
+    batDau:val("hBd"), ketThuc:val("hKt"), diemDau:val("hDd"), diemCuoi:val("hDc"), viTriDau:ChonViTri.lay("hVtDau"), viTriCuoi:ChonViTri.lay("hVtCuoi"),
     diemDon:val("hDon").split("\n").map(s=>s.trim()).filter(Boolean),
     cuLy:num(val("hKm")), soKhach:num(val("hSk")), xeId:val("hXe"), giaTri:num(val("hGt")), coc:num(val("hCoc")), ghiChu:val("hGc") }; }
 }
@@ -1343,6 +1343,9 @@ function veChuyen(){
   $$("#dsChuyen .item").forEach(b=>b.onclick=()=>xemChuyenNoiBo(b.dataset.ct));
 }
 
+/* [CVT1] vị trí của chuyến; chuyến chưa có thì lấy của hợp đồng, miễn là hai bên ghi cùng một điểm */
+function vtChuyen(c,h,d){ const v = ChonViTri.sach(c["viTri"+d]); if(v) return v;
+  return h && (!c["diem"+d] || c["diem"+d]===h["diem"+d]) ? ChonViTri.sach(h["viTri"+d]) : null; }
 function xemChuyenNoiBo(id){
   const c = DB.chuyen.find(x=>x.id===id); if(!c) return;
   const hd = DB.hopdong.find(x=>x.id===c.hdId), hk=c.hanhKhach||[];
@@ -1353,6 +1356,8 @@ function xemChuyenNoiBo(id){
       <div class="kv"><span class="k">Hợp đồng</span><span class="v">${hd?esc(hd.ma):"— chuyến lẻ —"}</span></div>
       <div class="kv"><span class="k">Bên thuê</span><span class="v">${esc(tenKH(hd?.khId))}</span></div>
       <div class="kv"><span class="k">Hành trình</span><span class="v">${esc(c.diemDau||"")} → ${esc(c.diemCuoi||"")}</span></div>
+      ${vtChuyen(c,hd,"Dau")?`<div class="kv"><span class="k">Tới điểm đầu</span><span class="v">${ChonViTri.nut(vtChuyen(c,hd,"Dau"))}</span></div>`:""}
+      ${vtChuyen(c,hd,"Cuoi")?`<div class="kv"><span class="k">Tới điểm cuối</span><span class="v">${ChonViTri.nut(vtChuyen(c,hd,"Cuoi"))}</span></div>`:""}
       <div class="kv"><span class="k">Thời gian</span><span class="v">${ngayVN(c.batDau)} ${gioVN(c.batDau)} → ${ngayVN(c.ketThuc)} ${gioVN(c.ketThuc)}</span></div>
       <div class="kv"><span class="k">Xe / tài xế</span><span class="v">${esc(tenXe(c.xeId)||"chưa gán xe")} · ${esc(tenTX(c.txId))}</span></div>
       <div class="kv"><span class="k">Doanh thu</span><span class="v num">${tien(c.doanhThu)} đ</span></div>
@@ -1384,8 +1389,8 @@ function formChuyen(o){
       <div class="f"><label>Bắt đầu</label><input id="cBd" type="datetime-local" value="${m.batDau||""}"></div>
       <div class="f"><label>Kết thúc</label><input id="cKt" type="datetime-local" value="${m.ketThuc||""}"></div>
     </div>
-    <div class="f"><label>Điểm đầu</label><input id="cDd" value="${esc(m.diemDau||"")}"></div>
-    <div class="f"><label>Điểm cuối</label><input id="cDc" value="${esc(m.diemCuoi||"")}"></div>
+    <div class="f"><label>Điểm đầu</label><input id="cDd" value="${esc(m.diemDau||"")}">${ChonViTri.o("cVtDau",m.viTriDau,{dc:"#cDd",nhan:"Vị trí điểm đầu",rong:"Chọn vị trí điểm đầu"})}</div>
+    <div class="f"><label>Điểm cuối</label><input id="cDc" value="${esc(m.diemCuoi||"")}">${ChonViTri.o("cVtCuoi",m.viTriCuoi,{dc:"#cDc",nhan:"Vị trí điểm cuối",rong:"Chọn vị trí điểm cuối"})}</div>
     <div class="f"><label>Xe</label><select id="cXe">${optDS(DB.xe.filter(x=>!x.ngung),m.xeId,x=>x.bienSo+" · "+(x.soCho||"?")+" chỗ")}</select></div>
     <div class="f"><label>Tài xế</label><select id="cTx">${optDS(DB.tx.filter(t=>!t.ngung),m.txId,t=>t.ten)}</select></div>
     <div class="f2">
@@ -1394,7 +1399,7 @@ function formChuyen(o){
     </div>
   `, `${o?`<button class="btn dan" id="cXoa">Xóa</button>`:""}<button class="btn pri" id="cLuu">Lưu</button>`);
   $("#cLuu").onclick = ()=>{
-    const d = {...m, hdId:val("cHd"), batDau:val("cBd"), ketThuc:val("cKt"), diemDau:val("cDd"), diemCuoi:val("cDc"),
+    const d = {...m, hdId:val("cHd"), batDau:val("cBd"), ketThuc:val("cKt"), diemDau:val("cDd"), diemCuoi:val("cDc"), viTriDau:ChonViTri.lay("cVtDau"), viTriCuoi:ChonViTri.lay("cVtCuoi"),
                xeId:val("cXe"), txId:val("cTx"), doanhThu:num(val("cDt")), km:num(val("cKm"))};
     STORE.luu("chuyen", d); STORE.ghi(); dongSheet(); veTatCa();
     if(trungLich(d)) toast("Đã lưu — nhưng xe này bị trùng lịch!", 1);
@@ -1532,13 +1537,13 @@ function formKH(o, xong){
       <div class="f"><label>Người đại diện ký</label><input id="kDd" value="${esc(m.daiDien||"")}"></div>
       <div class="f"><label>Số định danh cá nhân</label><input id="kCc" inputmode="numeric" value="${esc(m.cccd||"")}"></div>
     </div>
-    <div class="f"><label>Địa chỉ</label><input id="kDc" value="${esc(m.diaChi||"")}"></div>
+    <div class="f"><label>Địa chỉ</label><input id="kDc" value="${esc(m.diaChi||"")}">${ChonViTri.o("kVt",m.viTri,{dc:"#kDc",nhan:"Vị trí nhà khách",rong:"Chọn vị trí nhà khách"})}</div>
     <div class="hint" style="color:var(--mo2);font-size:11px">Các ô trên là nội dung tối thiểu của hợp đồng vận tải hành khách.</div>
   `, `${o?`<button class="btn dan" id="kXoa">Xóa</button>`:""}<button class="btn pri" id="kLuu">Lưu</button>`);
   $("#kLuu").onclick = ()=>{
     if(!val("kTen")) return toast("Chưa nhập tên",1);
     const d = STORE.luu("kh", {...m, ten:val("kTen"), loai:val("kLoai"), sdt:val("kSdt"), mst:val("kMst"),
-      daiDien:val("kDd"), cccd:val("kCc"), diaChi:val("kDc")});
+      daiDien:val("kDd"), cccd:val("kCc"), diaChi:val("kDc"), viTri:ChonViTri.lay("kVt")});
     STORE.ghi(); veTatCa(); xong ? xong(d) : (dongSheet(), 0);
   };
   if(o) $("#kXoa").onclick=()=>{ if(confirm("Xóa khách hàng này?")){ STORE.xoa("kh",o.id); STORE.ghi(); dongSheet(); veTatCa(); } };
@@ -2401,6 +2406,7 @@ async function taoLinkTaiXe(c){
     dv:{ ten:CH.ten||"", sdt:CH.sdt||"", mst:CH.mst||"", diaChi:CH.diaChi||"", daiDien:CH.daiDien||"", khanCap:CH.khanCap||"" },
     hd:{ ma:h.ma||"", loai:LOAI_HD[h.loai]||"", ngayKy:h.ngayKy||"", batDau:c.batDau||"", ketThuc:c.ketThuc||"",
          diemDau:c.diemDau||h.diemDau||"", diemCuoi:c.diemCuoi||h.diemCuoi||"", diemDon:h.diemDon||[],
+         viTriDau:vtChuyen(c,h,"Dau"), viTriCuoi:vtChuyen(c,h,"Cuoi"),   /* [CVT1] chỉ điểm đầu, điểm cuối; vị trí nhà khách không đưa ra link */
          cuLy:h.cuLy||0, soKhach:h.soKhach||(c.hanhKhach||[]).length },
     ben:{ ten:k.ten||"", cccd:k.cccd||"", diaChi:k.diaChi||"", sdt:k.sdt||"" },
     xe:{ bienSo:x.bienSo||"", soCho:x.soCho||"" },
@@ -2446,7 +2452,8 @@ async function xemLinkChiaSe(token){
       <div class="hd"><h2>Hành trình</h2><span class="line"></span></div>
       <div class="card">
         ${kv("Bắt đầu", ngayVN(g.hd.batDau)+" "+gioVN(g.hd.batDau))}${kv("Kết thúc", ngayVN(g.hd.ketThuc)+" "+gioVN(g.hd.ketThuc))}
-        ${kv("Điểm đầu", g.hd.diemDau)}${kv("Điểm cuối", g.hd.diemCuoi)}
+        ${kv("Điểm đầu", g.hd.diemDau)}${!het&&ChonViTri.sach(g.hd.viTriDau)?`<div class="kv"><span class="k">Tới điểm đầu</span><span class="v">${ChonViTri.nut(g.hd.viTriDau)}</span></div>`:""}
+        ${kv("Điểm cuối", g.hd.diemCuoi)}${!het&&ChonViTri.sach(g.hd.viTriCuoi)?`<div class="kv"><span class="k">Tới điểm cuối</span><span class="v">${ChonViTri.nut(g.hd.viTriCuoi)}</span></div>`:""}
         ${kv("Điểm đón, trả", (g.hd.diemDon||[]).join("; "))}
         ${kv("Cự ly", (g.hd.cuLy||0)+" km")}${kv("Số hành khách", (g.hd.soKhach||0)+" người")}
         ${kv("Sức chứa xe", (g.xe.soCho||"")+" chỗ")}${kv("Lái xe", g.tx.ten)}
@@ -2511,7 +2518,7 @@ if(CHIA) xemLinkChiaSe(CHIA);
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-const APP_ID = "hd", APP_VERSION = "2027-01-01-HD116";
+const APP_ID = "hd", APP_VERSION = "2027-01-01-HD117";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
@@ -4850,7 +4857,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, setDoc, writeBatch, onSnapshot, serverTimestamp, increment, Bytes } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2027-01-01-HD116", ver:"GTT3" };
+const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2027-01-01-HD117", ver:"GTT3" };
 if (window.__GTT__) return;
 const API = window.__GTT__ = { ver: GT.ver, app: GT.app };
 const PROJ = "so-no-cc57a";
@@ -5429,7 +5436,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2027-01-01-HD116", ver:"KX1" };
+const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2027-01-01-HD117", ver:"KX1" };
 if (window.__KX1__) return;
 const API = window.__KX1__ = { ver: KX.ver, app: KX.app };
 const PROJ = "so-no-cc57a", CHU = "cuahangminhtri1@gmail.com", HOT = "0977823979", K_CN = "kx1_cn_" + KX.app;
@@ -7632,5 +7639,432 @@ try{
   window.XTK2 = { mo:mo, gan:gan, _S:S };
 })();
 </script>
+<!-- ═══ [CVT1] 📍 CHỌN VỊ TRÍ TRÊN BẢN ĐỒ — khối dùng chung mọi app, chép nguyên từ chon-vi-tri.js ═══ -->
+<script>
+/* ═══ [CVT1] (bản 2) 📍 CHỌN VỊ TRÍ TRÊN BẢN ĐỒ — khối dùng chung mọi app. Cách gắn: xem CACH-GAN.md. Không sửa tay trong từng app. ═══
+   Không khoá, không tốn tiền. 3 cách: lấy chỗ đang đứng · dán link Google Maps · tự ghim trên bản đồ.
+   Dữ liệu: 1 trường trong chính hồ sơ: {lat,lng} hoặc {link,ten} (link rút gọn của Google Maps) · không có vị trí = null.
+   Xoá hồ sơ là vị trí mất theo, không có kho phụ nào. */
+(function(){
+  'use strict';
+  if(window.ChonViTri) return;
+  var D = document, W = window;
+  var LF = [['https://unpkg.com/leaflet@1.9.4/dist/leaflet'], ['https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet']];
+  var SRI_JS = 'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=', SRI_CSS = 'sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=';
+  var O_BAN_DO = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', TIM = 'https://nominatim.openstreetmap.org/search';
+  var ZOOM_LUU = 16;
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function so6(n){ return Math.round(n * 1e6) / 1e6; }
+  function okSo(a, b){ return typeof a === 'number' && typeof b === 'number' && isFinite(a) && isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180 && !(a === 0 && b === 0); }
+
+  /* ── chỉ nhận link thật của Google Maps ── */
+  function linkSach(s){
+    var u; try{ u = new URL(String(s)); }catch(e){ return ''; }
+    if(u.protocol !== 'https:' && u.protocol !== 'http:') return '';
+    if(u.username || u.password || u.port) return '';
+    var h = u.hostname.toLowerCase(), p = u.pathname;
+    var ok = (h === 'maps.app.goo.gl' && p.length > 1)
+          || (h === 'goo.gl' && /^\/maps\/./.test(p))
+          || (/^(www\.)?google\.(com|com\.vn|vn)$/.test(h) && /^\/maps(\/|$)/.test(p))
+          || /^maps\.google\.(com|com\.vn|vn)$/.test(h);
+    if(!ok) return '';
+    u.protocol = 'https:';
+    if(h === 'maps.app.goo.gl' || h === 'goo.gl'){ u.search = ''; u.hash = ''; }
+    return u.href.length <= 900 ? u.href : '';
+  }
+  /* ── làm sạch trước khi lưu / trước khi hiện ── */
+  function sach(v){
+    if(typeof v === 'string'){ try{ v = JSON.parse(v); }catch(e){ return null; } }
+    if(!v || typeof v !== 'object') return null;
+    if(okSo(v.lat, v.lng)) return {lat:so6(v.lat), lng:so6(v.lng)};
+    var l = v.link ? linkSach(v.link) : '';
+    if(!l) return null;
+    var r = {link:l}, t = String(v.ten || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    if(t) r.ten = t;
+    return r;
+  }
+
+  /* ── đọc chữ người dùng dán vào: link dài, link rút gọn, toạ độ kiểu nào cũng được ── */
+  function cap(a, b){
+    a = parseFloat(String(a).replace(',', '.')); b = parseFloat(String(b).replace(',', '.'));
+    if(Math.abs(a) > 90 && Math.abs(b) <= 90){ var t = a; a = b; b = t; }   /* dán ngược */
+    return okSo(a, b) ? {lat:so6(a), lng:so6(b)} : null;
+  }
+  function doDMS(s){
+    var re = /(\d{1,3})\s*°\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:["″”]|'')?\s*([NSEWBĐT])?/gi, m, k = [];
+    while((m = re.exec(s)) && k.length < 2){
+      var n = (+m[1]) + (+m[2]) / 60 + parseFloat(m[3].replace(',', '.')) / 3600, c = (m[4] || '').toUpperCase();
+      k.push((c === 'S' || c === 'W' || c === 'T') ? -n : n);
+    }
+    return k.length === 2 ? cap(k[0], k[1]) : null;
+  }
+  function doSo(s){
+    var m = /(-?\d{1,3}\.\d{2,})\s*°?\s*[,; ]\s*(-?\d{1,3}\.\d{2,})/.exec(s);
+    if(!m) m = /(-?\d{1,3},\d{3,})\s*[,;]?\s+(-?\d{1,3},\d{3,})/.exec(s) || /(-?\d{1,3},\d{3,})\s*;\s*(-?\d{1,3},\d{3,})/.exec(s);
+    return m ? cap(m[1], m[2]) : null;
+  }
+  function doc(chu){
+    var s = String(chu == null ? '' : chu).replace(/[\u200b-\u200f\u202a-\u202e\u2060\ufeff]/g, '').trim();
+    if(!s) return {loi:'trong'};
+    var g = /^geo:(-?[\d.]+),(-?[\d.]+)(?:\?q=(-?[\d.]+),(-?[\d.]+))?/i.exec(s), r;
+    if(g && (r = (g[3] ? cap(g[3], g[4]) : null) || cap(g[1], g[2]))) return {vt:r};
+    var m = /(?:https?:\/\/)?(?:maps\.app\.goo\.gl|goo\.gl\/maps|(?:www\.|maps\.)?google\.(?:com\.vn|com|vn))[^\s<>"]*/i.exec(s);
+    if(m){
+      var raw = m[0].replace(/[.,;)\]]+$/, ''), l = linkSach(/^https?:/i.test(raw) ? raw : 'https://' + raw);
+      if(!l) return {loi:'link'};
+      var x = l; try{ x = decodeURIComponent(l.replace(/\+/g, ' ')); }catch(e){}
+      var a = null, k, re = /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g;
+      while((k = re.exec(x))) a = k;
+      if(a && (r = cap(a[1], a[2]))) return {vt:r};
+      if((k = /[?&](?:q|query|ll|destination|daddr|center)=(?:loc:)?\s*(-?\d{1,3}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)(?=$|[&\s(#])/i.exec(x)) && (r = cap(k[1], k[2]))) return {vt:r};
+      if((k = /\/maps\/(?:place|search|dir\/[^\/]*)\/\s*(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/.exec(x)) && (r = cap(k[1], k[2]))) return {vt:r};
+      if(/\/maps\/place\//.test(x) && (r = doDMS(x))) return {vt:r};
+      if(!/\/maps\/(place|dir|search)\//.test(x) && (k = /@(-?\d{1,3}\.\d+),(-?\d{1,3}\.\d+)/.exec(x)) && (r = cap(k[1], k[2]))) return {vt:r};
+      if(/^https:\/\/((www\.)?google\.[a-z.]+\/maps\/?|maps\.google\.[a-z.]+\/?(maps\/?)?)([?#]|$)/.test(l) && !/[?&](q|query|cid|ftid|daddr|destination)=/.test(l)) return {loi:'link'};   /* chỉ là trang đầu Google Maps */
+      var ten = s.slice(0, m.index).replace(/https?:\/\/\S*/g, '').split(/\n/).map(function(t){ return t.trim(); }).filter(Boolean)[0] || '';
+      if(!ten && (k = /\/maps\/place\/([^\/@]+)/.exec(x))) ten = k[1];
+      if((r = sach({link:l, ten:ten}))) return {vt:r};
+      return {loi:'link'};
+    }
+    if(/https?:\/\//i.test(s)) return {loi:'link'};
+    if((r = doDMS(s) || doSo(s))) return {vt:r};
+    return {loi:'chu'};
+  }
+
+  function url(v){ v = sach(v); return !v ? '' : v.link ? v.link : 'https://www.google.com/maps/dir/?api=1&destination=' + v.lat + ',' + v.lng; }
+  function urlXem(v){ v = sach(v); return !v ? '' : v.link ? v.link : 'https://www.google.com/maps/search/?api=1&query=' + v.lat + ',' + v.lng; }
+  function urlTim(c){ c = String(c || '').replace(/\s+/g, ' ').trim().slice(0, 200); return c ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(c) : 'https://www.google.com/maps'; }
+
+  /* ───── kiểu dáng ───── */
+  var CSS = ''
+  + '.cvt-o{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;font-size:15px;line-height:1.35}'
+  + '.cvt-o .cvt-tt{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}'
+  + '.cvt-o button.cvt-b,.cvt-o a.cvt-b,a.cvt-di{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:8px 14px;border-radius:12px;border:1.5px solid currentColor;font:600 15px/1.25 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;-webkit-tap-highlight-color:transparent}'
+  + '.cvt-o button.cvt-b.cvt-rong{width:100%}'
+  + 'a.cvt-di{min-height:40px;padding:6px 12px;font-size:14px}'
+  + '.cvt-o button.cvt-b:focus-visible,.cvt-o a.cvt-b:focus-visible,a.cvt-di:focus-visible{outline:3px solid #1a73e8;outline-offset:2px}'
+  + '#cvt-nen{position:fixed;inset:0;z-index:2147483600;background:rgba(0,0,0,.5);display:flex;justify-content:center;align-items:stretch;color-scheme:light}'
+  + 'dialog#cvt-nen{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;overflow:hidden;flex-direction:row}dialog#cvt-nen::backdrop{background:none}'
+  + '#cvt-nen,#cvt-nen *{box-sizing:border-box}'
+  + '#cvt-to{background:#fff;color:#1c1f23;width:100%;max-width:560px;height:100%;display:flex;flex-direction:column;font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:left;letter-spacing:normal;text-transform:none}'
+  + '#cvt-to .cvt-dau{flex:none;display:flex;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 8px 10px 16px;border-bottom:1px solid #dfe3e8}'
+  + '#cvt-to .cvt-dau b{flex:1;min-width:0;font-size:19px;font-weight:700;color:#1c1f23}'
+  + '#cvt-to .cvt-than{flex:1;min-height:0;overflow:auto;padding:14px 16px;-webkit-overflow-scrolling:touch}'
+  + '#cvt-to .cvt-cuoi{flex:none;display:flex;gap:10px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #dfe3e8;background:#fff}'
+  + '#cvt-to button,#cvt-to a.cvt-nut{all:unset;box-sizing:border-box;cursor:pointer;min-height:48px;padding:10px 14px;border-radius:12px;font:600 16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;text-align:center;color:#1c1f23;background:#eef1f5;-webkit-tap-highlight-color:transparent}'
+  + '#cvt-to a.cvt-nut{display:flex;align-items:center;justify-content:center}#cvt-to [hidden]{display:none!important}'
+  + '#cvt-to button:focus-visible,#cvt-to a.cvt-nut:focus-visible,#cvt-to input:focus-visible{outline:3px solid #8ab4f8;outline-offset:1px}'
+  + '#cvt-to button[disabled]{opacity:.45;cursor:default}'
+  + '#cvt-to button.cvt-x{min-width:48px;padding:8px;background:none;font-size:22px}'
+  + '#cvt-to button.cvt-chinh,#cvt-to a.cvt-chinh{background:#1558b0;color:#fff}'
+  + '#cvt-to button.cvt-bo{color:#b3261e;background:#fdecea}'
+  + '#cvt-to .cvt-cuoi button{flex:1}'
+  + '#cvt-to button.cvt-cach{display:block;width:100%;text-align:left;margin:0 0 10px;padding:14px 16px;background:#f3f6fb;border:1.5px solid #c9d4e4}'
+  + '#cvt-to button.cvt-cach b{display:block;font-size:17px;font-weight:700;color:#123e78}'
+  + '#cvt-to button.cvt-cach span{display:block;font-weight:400;font-size:15px;color:#4a5260;margin-top:2px}'
+  + '#cvt-to .cvt-kq{border-radius:12px;padding:12px 14px;margin:0 0 14px;background:#f5f5f5;color:#4a5260;overflow-wrap:anywhere}'
+  + '#cvt-to .cvt-kq.co{background:#e6f4ea;color:#14532d;font-weight:600}'
+  + '#cvt-to .cvt-kq a.cvt-nut{width:100%;margin-top:10px;background:#fff;border:1.5px solid #14532d;color:#14532d}'
+  + '#cvt-to .cvt-bao{margin:0 0 12px;padding:10px 12px;border-radius:10px;background:#fff4e0;color:#6b4300}'
+  + '#cvt-to .cvt-bao:empty{display:none}'
+  + '#cvt-to ol{margin:0 0 12px;padding:0 0 0 24px;list-style:decimal}#cvt-to li{margin:0 0 10px;display:list-item}'
+  + '#cvt-to li a.cvt-nut{margin-top:8px}'
+  + '#cvt-to input{all:unset;box-sizing:border-box;display:block;width:100%;min-height:48px;padding:10px 12px;border:1.5px solid #9aa5b5;border-radius:12px;background:#fff;color:#1c1f23;font:16px/1.3 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;cursor:text;-webkit-user-select:text;user-select:text}'
+  + '#cvt-to input::placeholder{color:#6b7480}'
+  + '#cvt-to .cvt-hang{display:flex;gap:8px;margin:0 0 10px}#cvt-to .cvt-hang input{flex:1;min-width:0;width:auto}#cvt-to .cvt-hang button{flex:none}'
+  + '#cvt-to .cvt-than.cvt-bd{display:flex;flex-direction:column;overflow:hidden;padding:10px 12px}'
+  + '#cvt-to .cvt-khung{position:relative;flex:1;min-height:180px;border-radius:12px;overflow:hidden;background:#dfe6ee;isolation:isolate}'
+  + '#cvt-to #cvt-map{position:absolute;inset:0;z-index:0}'
+  + '#cvt-to .cvt-ghim{position:absolute;left:50%;top:50%;width:40px;height:52px;margin:-50px 0 0 -20px;z-index:5;pointer-events:none}'
+  + '#cvt-to #cvt-map a{all:revert;text-decoration:none}#cvt-to #cvt-map .leaflet-control-zoom a{width:44px;height:44px;line-height:44px;font-size:24px;display:block;text-align:center;background:#fff;color:#1c1f23;border-bottom:1px solid #ccc}'
+  + '#cvt-to .cvt-ds{flex:none;max-height:34%;overflow:auto;margin:0 0 8px}#cvt-to .cvt-ds button{display:block;width:100%;text-align:left;font-weight:400;font-size:15px;margin:0 0 6px}'
+  + '#cvt-to .cvt-nho{flex:none;margin:0 0 8px;font-size:15px;color:#4a5260}';
+  function kieu(){ if(D.getElementById('cvt-css')) return; var s = D.createElement('style'); s.id = 'cvt-css'; s.textContent = CSS; (D.head || D.documentElement).appendChild(s); }
+
+  /* ───── ô trong form ───── */
+  function ruot(v, rong){
+    if(!v) return '<button type="button" class="cvt-b cvt-rong" data-cvt="mo">📍 ' + esc(rong || 'Chọn vị trí trên bản đồ') + '</button>';
+    return '<span class="cvt-tt">✅ ' + (v.ten ? esc(v.ten) : 'Đã có vị trí') + '</span>'
+      + '<a class="cvt-b" data-cvt="xem" target="_blank" rel="noopener noreferrer" href="' + esc(urlXem(v)) + '">Xem</a>'
+      + '<button type="button" class="cvt-b" data-cvt="mo">Đổi</button>';
+  }
+  function o(id, v, t){
+    kieu(); t = t || {}; v = sach(v);
+    return '<div class="cvt-o" data-cvt-o="' + esc(id) + '" data-cvt-dc="' + esc(t.dc || '') + '" data-cvt-nhan="' + esc(t.nhan || '') + '" data-cvt-rong="' + esc(t.rong || '') + '">'
+      + '<input type="hidden" id="' + esc(id) + '" value="' + esc(v ? JSON.stringify(v) : '') + '"><span class="cvt-r" style="display:contents">' + ruot(v, t.rong) + '</span></div>';
+  }
+  function oCua(id){ return D.getElementById(id); }
+  function lay(id){ var i = oCua(id); return i && i.value ? sach(i.value) : null; }
+  function dat(id, v){
+    var i = oCua(id); if(!i) return; v = sach(v);
+    i.value = v ? JSON.stringify(v) : '';
+    var h = i.parentNode, r = h && h.querySelector('.cvt-r');
+    if(r) r.innerHTML = ruot(v, h.getAttribute('data-cvt-rong'));
+    try{ i.dispatchEvent(new Event('input', {bubbles:true})); i.dispatchEvent(new Event('change', {bubbles:true})); }catch(e){}
+  }
+  function nut(v, chu){ v = sach(v); if(!v) return ''; kieu(); return '<a class="cvt-di" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" href="' + esc(url(v)) + '">📍 ' + esc(chu || 'Chỉ đường') + '</a>'; }
+  W.addEventListener('click', function(e){
+    var t = e.target && e.target.closest ? e.target.closest('.cvt-o [data-cvt="mo"]') : null;
+    if(!t) return;
+    e.preventDefault(); e.stopPropagation();
+    var h = t.closest('.cvt-o'), id = h.getAttribute('data-cvt-o'), sel = h.getAttribute('data-cvt-dc'), dc = '';
+    if(sel) try{ dc = [].map.call(D.querySelectorAll(sel), function(x){ return (x.value != null ? x.value : x.textContent) || ''; }).filter(Boolean).join(', '); }catch(x){}
+    mo({viTri:lay(id), diaChi:dc, tieuDe:h.getAttribute('data-cvt-nhan'), xong:function(v){ dat(id, v); }});
+  }, true);
+
+  /* ───── bảng chọn vị trí ───── */
+  var S = null;      /* phiên đang mở */
+  var LUOT = {co:false, bo:0, ma:'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)};
+  function q(s){ return S && S.el ? S.el.querySelector(s) : null; }
+  function bao(s){ var b = q('.cvt-bao'); if(b) b.textContent = s || ''; if(b && s) try{ b.scrollIntoView({block:'nearest'}); }catch(e){} }
+
+  function coModal(){
+    return [].some.call(D.querySelectorAll('dialog[open]'), function(x){ try{ return typeof x.showModal === 'function' && x.matches(':modal'); }catch(e){ return true; } });
+  }
+  function mo(t){
+    t = t || {}; kieu();
+    if(S) dong();
+    var chong = coModal(), el = D.createElement(chong ? 'dialog' : 'div'); el.id = 'cvt-nen';
+    el.innerHTML = '<div id="cvt-to" role="dialog" aria-modal="true" aria-label="Chọn vị trí"></div>';
+    S = {el:el, xong:t.xong, diaChi:String(t.diaChi || '').trim(), tieuDe:t.tieuDe || 'Chọn vị trí', goc:sach(t.viTri), vt:sach(t.viTri), sai:0, man:'', truoc:D.activeElement, cuon:D.body.style.overflow};
+    D.body.appendChild(el); D.body.style.overflow = 'hidden';
+    if(chong){                                            /* form của app là <dialog> showModal: bảng này phải là <dialog> mở chồng, không thì nằm chìm phía dưới */
+      el.addEventListener('cancel', function(e){ e.preventDefault(); e.stopPropagation(); if(S && S.el === el) lui(); });   /* nút Trở về, phím Esc */
+      el.addEventListener('close', function(e){ e.stopPropagation(); if(S && S.el === el) dong(); });
+      try{ el.showModal(); }catch(x){}
+    }
+    ['click','mousedown','touchstart','pointerdown','input','change','keyup'].forEach(function(k){ el.addEventListener(k, function(e){ e.stopPropagation(); }, {passive:true}); });
+    el.addEventListener('click', bam);
+    D.addEventListener('keydown', phim, true);
+    themLuot(); veChinh();
+  }
+  function phim(e){
+    if(!S) return;
+    if(e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); lui(); return; }
+    if(e.key === 'Enter' && e.target && e.target.id === 'cvt-tim'){ e.preventDefault(); e.stopPropagation(); timCho(); return; }
+    if(e.key === 'Enter' && e.target && e.target.id === 'cvt-dan'){ e.preventDefault(); e.stopPropagation(); nhanDan(); return; }
+    if(e.key === 'Tab' && S.el){
+      var f = [].filter.call(S.el.querySelectorAll('button,a[href],input'), function(x){ return !x.disabled && x.offsetParent !== null; });
+      if(!f.length) return;
+      var d = D.activeElement;
+      if(!S.el.contains(d)){ e.preventDefault(); f[0].focus(); }
+      else if(e.shiftKey && d === f[0]){ e.preventDefault(); f[f.length - 1].focus(); }
+      else if(!e.shiftKey && d === f[f.length - 1]){ e.preventDefault(); f[0].focus(); }
+    }
+  }
+  function khung(dau, than, cuoi, lop){
+    dungMap();
+    S.el.firstChild.innerHTML = '<div class="cvt-dau"><b>' + esc(dau) + '</b><button type="button" class="cvt-x" data-l="dong" aria-label="Đóng">✕</button></div>'
+      + '<div class="cvt-than ' + (lop || '') + '">' + than + '</div><div class="cvt-cuoi">' + cuoi + '</div>';
+  }
+  function chuKq(){
+    var v = S.vt; if(!v) return 'Chưa có vị trí. Chọn một trong ba cách dưới đây.';
+    return '✅ ' + (v.link ? (v.ten ? 'Đã nhận chỗ: ' + v.ten : 'Đã nhận link Google Maps') : 'Đã có vị trí' + (S.sai ? ' (có thể lệch khoảng ' + S.sai + ' mét)' : ''));
+  }
+  function veChinh(b){
+    S.man = 'chinh';
+    khung(S.tieuDe,
+      '<div class="cvt-kq' + (S.vt ? ' co' : '') + '">' + esc(chuKq()) + (S.vt ? '<a class="cvt-nut" target="_blank" rel="noopener noreferrer" href="' + esc(urlXem(S.vt)) + '">Xem thử trên Google Maps</a>' : '') + '</div>'
+      + '<div class="cvt-bao" role="status">' + esc(b || '') + '</div>'
+      + '<button type="button" class="cvt-cach" data-l="gps"><b>📍 Lấy chỗ tôi đang đứng</b><span>Dùng khi bạn đang ở ngay chỗ đó</span></button>'
+      + '<button type="button" class="cvt-cach" data-l="gg"><b>🔎 Tìm trên Google Maps</b><span>Tìm đúng chỗ rồi dán link về đây</span></button>'
+      + '<button type="button" class="cvt-cach" data-l="ghim"><b>👆 Tự ghim trên bản đồ</b><span>Kéo bản đồ tới đúng chỗ cần ghim</span></button>',
+      (S.goc || S.vt ? '<button type="button" class="cvt-bo" data-l="bo">Bỏ vị trí</button>' : '<button type="button" data-l="dong">Hủy</button>')
+      + '<button type="button" class="cvt-chinh" data-l="luu"' + (S.vt ? '' : ' disabled') + '>Lưu vị trí</button>');
+  }
+  function veGG(){
+    S.man = 'gg';
+    khung('Tìm trên Google Maps',
+      '<div class="cvt-bao" role="status"></div><ol>'
+      + '<li>Mở Google Maps, tìm rồi chạm vào đúng chỗ cho hiện ghim đỏ.<a class="cvt-nut cvt-chinh" target="_blank" rel="noopener noreferrer" href="' + esc(urlTim(S.diaChi)) + '">Mở Google Maps</a></li>'
+      + '<li>Ở Google Maps, bấm <b>Chia sẻ</b>, rồi bấm <b>Sao chép</b>.</li>'
+      + '<li>Quay lại đây, bấm nút <b>Dán</b>.</li></ol>'
+      + '<div class="cvt-hang"><input id="cvt-dan" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Link Google Maps" placeholder="Link Google Maps"><button type="button" class="cvt-chinh" data-l="dan">Dán</button></div>',
+      '<button type="button" data-l="ve">Quay lại</button><button type="button" class="cvt-chinh" data-l="nhan">Lấy vị trí này</button>');
+  }
+  function nhanDan(){
+    var i = q('#cvt-dan'), r = doc(i ? i.value : '');
+    if(r.vt){ S.vt = r.vt; S.sai = 0; veChinh(ngoaiVN(r.vt) ? 'Chỗ này nằm ngoài Việt Nam. Bấm Xem thử để coi lại cho chắc.' : ''); return; }
+    bao(r.loi === 'trong' ? 'Ô link còn trống. Sao chép link ở Google Maps rồi bấm Dán.'
+      : 'Chưa đọc được vị trí. Ở Google Maps, chạm vào đúng chỗ, bấm Chia sẻ, Sao chép, rồi dán lại.');
+  }
+  function dan(){
+    var i = q('#cvt-dan'), s = S, hong = function(){ if(S !== s || !i.isConnected) return; bao('Máy chưa cho dán tự động. Chạm giữ vào ô trống rồi chọn Dán.'); i.focus(); };
+    if(i.value.trim()){ var cu = i.value; i.value = ''; }   /* dán lần nữa là thay cái cũ */
+    if(!navigator.clipboard || !navigator.clipboard.readText){ if(cu) i.value = cu; hong(); return; }
+    navigator.clipboard.readText().then(function(t){ if(S !== s || !i.isConnected) return; i.value = String(t || '').slice(0, 3000); nhanDan(); }, function(){ if(cu) i.value = cu; hong(); });
+  }
+  function ngoaiVN(v){ return !!v && v.lat != null && !(v.lat >= 6 && v.lat <= 23.6 && v.lng >= 102 && v.lng <= 118); }
+
+  /* ── định vị: nghe tối đa 12 giây, lấy lần chính xác nhất ── */
+  function gps(ok, loi, tien){
+    if(!('geolocation' in navigator)){ loi('Máy này không có định vị. Dùng hai cách còn lại.'); return function(){}; }
+    var tot = null, id = null, het = false, h;
+    function thoi(){ if(het) return false; het = true; clearTimeout(h); try{ navigator.geolocation.clearWatch(id); }catch(e){} return true; }
+    function chot(){ if(!thoi()) return; if(tot) ok(tot); else loi('Chưa bắt được vị trí. Bật định vị của điện thoại, ra chỗ thoáng rồi bấm lại.'); }
+    h = setTimeout(chot, 12000);
+    id = navigator.geolocation.watchPosition(function(p){
+      if(het) return; var c = p.coords;
+      if(!okSo(c.latitude, c.longitude)) return;
+      if(!tot || c.accuracy < tot.sai) tot = {lat:so6(c.latitude), lng:so6(c.longitude), sai:Math.max(1, Math.round(c.accuracy || 0))};
+      if(tien) tien(tot);
+      if(tot.sai <= 15) chot();
+    }, function(e){
+      if(het) return;
+      if(e && e.code === 1){ thoi(); loi('Điện thoại đang chặn định vị của app. Mở Cài đặt điện thoại, vào Ứng dụng, chọn Chrome, vào Quyền, bật Vị trí rồi bấm lại.'); }
+      else if(tot) chot();
+      else if(e && e.code === 2){ thoi(); loi('Chưa bắt được vị trí. Bật định vị của điện thoại, ra chỗ thoáng rồi bấm lại.'); }
+    }, {enableHighAccuracy:true, maximumAge:0, timeout:12000});
+    if(het) try{ navigator.geolocation.clearWatch(id); }catch(e){}
+    return thoi;
+  }
+  function layDung(nutEl){
+    var s = S; if(s.gps) return;
+    nutEl.setAttribute('disabled', ''); bao('Đang lấy vị trí, đứng yên chừng 10 giây…');
+    s.gps = gps(function(p){
+      s.gps = null; if(S !== s) return;
+      if(s.man === 'ghim'){ nutEl.removeAttribute('disabled'); bao(''); if(s.map) s.map.setView([p.lat, p.lng], 18); return; }
+      if(s.man !== 'chinh') return;
+      s.vt = {lat:p.lat, lng:p.lng}; s.sai = p.sai;
+      veChinh(p.sai > 100 ? 'Vị trí còn lệch nhiều. Ra chỗ thoáng bấm lại, hoặc bấm Tự ghim trên bản đồ để chỉnh.' : '');
+    }, function(c){ s.gps = null; if(S !== s) return; nutEl.removeAttribute('disabled'); bao(c); });
+  }
+
+  /* ── bản đồ: chỉ tải khi bấm vào ── */
+  var TAI = null, XEM = null;
+  function taiLF(){
+    if(W.L && W.L.map) return Promise.resolve(W.L);
+    if(TAI) return TAI;
+    function mot(i){
+      return new Promise(function(ok, no){
+        var c = D.createElement('link'); c.rel = 'stylesheet'; c.href = LF[i][0] + '.css'; c.integrity = SRI_CSS; c.crossOrigin = ''; 
+        var j = D.createElement('script'); j.src = LF[i][0] + '.js'; j.integrity = SRI_JS; j.crossOrigin = ''; j.async = true;
+        var h = setTimeout(function(){ hong(); }, 12000), xc = false, xj = false;
+        function hong(){ clearTimeout(h); c.remove(); j.remove(); no(new Error('leaflet')); }
+        function du(){ if(xc && xj){ clearTimeout(h); W.L && W.L.map ? ok(W.L) : hong(); } }
+        c.onload = function(){ xc = true; du(); }; j.onload = function(){ xj = true; du(); }; c.onerror = j.onerror = hong;
+        D.head.appendChild(c); D.head.appendChild(j);
+      });
+    }
+    TAI = mot(0).catch(function(){ return mot(1); });
+    TAI.catch(function(){ TAI = null; });
+    return TAI;
+  }
+  function veGhim(){
+    S.man = 'ghim'; var s = S;
+    khung('Tự ghim trên bản đồ',
+      '<div class="cvt-bao" role="status"></div>'
+      + '<div class="cvt-hang"><input id="cvt-tim" type="text" enterkeyhint="search" autocomplete="off" aria-label="Tìm chỗ gần đó" placeholder="Gõ tên xã, chợ gần đó"><button type="button" data-l="tim">Tìm</button></div>'
+      + '<div class="cvt-ds" hidden></div>'
+      + '<p class="cvt-nho">Kéo bản đồ cho <b>mũi ghim đỏ</b> nằm đúng chỗ. Bấm + để phóng to.</p>'
+      + '<div class="cvt-khung"><div id="cvt-map"></div><svg class="cvt-ghim" viewBox="0 0 40 52" aria-hidden="true" hidden><path d="M20 50C20 50 37 30 37 18A17 17 0 1 0 3 18C3 30 20 50 20 50Z" fill="#d93025" stroke="#fff" stroke-width="2"/><circle cx="20" cy="18" r="6.5" fill="#fff"/></svg></div>'
+      + '<button type="button" data-l="gps" style="flex:none;margin-top:10px">📍 Tới chỗ tôi đang đứng</button>',
+      '<button type="button" data-l="ve">Quay lại</button><button type="button" class="cvt-chinh" data-l="chot" disabled>Lấy chỗ này</button>', 'cvt-bd');
+    bao('Đang mở bản đồ…');
+    taiLF().then(function(L){
+      if(S !== s || s.man !== 'ghim' || s.map) return;
+      var v = s.vt && s.vt.lat != null ? s.vt : null;
+      var m = s.map = L.map(q('#cvt-map'), {zoomControl:false, attributionControl:true, maxZoom:19, minZoom:8});
+      m.attributionControl.setPrefix(false);
+      L.control.zoom({position:'bottomright', zoomInTitle:'Phóng to', zoomOutTitle:'Thu nhỏ'}).addTo(m);
+      var lop = L.tileLayer(O_BAN_DO, {maxZoom:19, crossOrigin:'anonymous', referrerPolicy:'strict-origin-when-cross-origin', attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>'}).addTo(m), dem = 0, duoc = false;
+      lop.on('tileload', function(){ duoc = true; dem = 0; if(/Bản đồ chưa tải/.test((q('.cvt-bao') || {}).textContent || '')) bao(''); });
+      lop.on('tileerror', function(){ if(S === s && s.man === 'ghim' && !duoc && ++dem > 2) bao('Bản đồ chưa tải được. Xem lại mạng, hoặc quay lại dùng hai cách kia.'); });
+      m.setView(v ? [v.lat, v.lng] : XEM ? XEM.c : [10.35, 105.95], v ? 18 : XEM ? XEM.z : 9);   /* mở sẵn trong đất liền, mức gần; lần sau mở lại chỗ vừa xem (chỉ nhớ trong lúc app đang mở) */
+      var gh = q('.cvt-ghim'); if(gh) gh.removeAttribute('hidden');
+      var n = q('[data-l="chot"]'); if(n) n.removeAttribute('disabled');
+      bao(''); setTimeout(function(){ try{ if(s.map) s.map.invalidateSize(); }catch(e){} }, 60);
+    }, function(){ if(S === s && s.man === 'ghim') bao('Chưa mở được bản đồ. Xem lại mạng, hoặc quay lại dùng hai cách kia.'); });
+  }
+  function dungMap(){ if(S && S.map){ try{ XEM = {c:S.map.getCenter().wrap(), z:Math.min(13, S.map.getZoom())}; }catch(e){} try{ S.map.remove(); }catch(e){} S.map = null; donKho(); } if(S && S.gps){ S.gps(); S.gps = null; } }
+  function chotGhim(){
+    if(!S.map) return;
+    if(S.map.getZoom() < ZOOM_LUU){ bao('Bấm + phóng to thêm, tới khi thấy rõ đường nhỏ, rồi kéo bản đồ cho trúng.'); return; }
+    var c = S.map.getCenter().wrap(); S.vt = {lat:so6(c.lat), lng:so6(c.lng)}; S.sai = 0;
+    veChinh(ngoaiVN(S.vt) ? 'Chỗ này nằm ngoài Việt Nam. Bấm Xem thử để coi lại cho chắc.' : '');
+  }
+  function timCho(){
+    var s = S, i = q('#cvt-tim'), ds = q('.cvt-ds'), c = i ? i.value.trim() : ''; if(!s.map) return;
+    if(c.length < 2){ bao('Gõ tên xã, chợ hay trường học gần đó rồi bấm Tìm.'); return; }
+    var r = doc(c); if(r.vt && r.vt.lat != null){ bao(''); s.map.setView([r.vt.lat, r.vt.lng], 18); return; }
+    if(s.dangTim) return; s.dangTim = true; bao('Đang tìm…'); i.blur();
+    var ac = W.AbortController ? new AbortController() : null, h = setTimeout(function(){ if(ac) ac.abort(); }, 12000);
+    fetch(TIM + '?format=jsonv2&limit=5&countrycodes=vn&accept-language=vi&q=' + encodeURIComponent(c.slice(0, 150)), {signal:ac ? ac.signal : undefined, credentials:'omit', cache:'no-store'})
+      .then(function(x){ if(!x.ok) throw 0; return x.json(); }).then(function(k){
+        if(S !== s || s.man !== 'ghim') return;
+        k = (Array.isArray(k) ? k : []).filter(function(x){ return okSo(+x.lat, +x.lon); });
+        if(!k.length){ ds.hidden = true; bao('Không thấy chỗ này trên bản đồ. Gõ tên xã hoặc huyện thử lại.'); return; }
+        bao('');
+        if(k.length === 1){ ds.hidden = true; s.map.setView([+k[0].lat, +k[0].lon], 16); return; }
+        ds.innerHTML = k.map(function(x){ return '<button type="button" data-l="toi" data-a="' + (+x.lat) + '" data-b="' + (+x.lon) + '">' + esc(String(x.display_name || '').slice(0, 120)) + '</button>'; }).join('');
+        ds.hidden = false; setTimeout(function(){ if(s.map) s.map.invalidateSize(); }, 50);
+      }).catch(function(){ if(S === s && s.man === 'ghim') bao('Chưa tìm được. Xem lại mạng rồi bấm Tìm lần nữa.'); })
+      .then(function(){ clearTimeout(h); s.dangTim = false; donKho(); });
+  }
+  /* mảnh bản đồ và lời tìm không để lại trong kho đệm của app (tránh phình máy) */
+  function donKho(){
+    setTimeout(function(){
+      try{ if(!W.caches) return; caches.keys().then(function(ks){ ks.forEach(function(k){ caches.open(k).then(function(c){ c.keys().then(function(rs){ rs.forEach(function(r){ if(/^https:\/\/([a-c]\.)?(tile|nominatim)\.openstreetmap\.org\//.test(r.url)) c.delete(r); }); }); }).catch(function(){}); }); }).catch(function(){}); }catch(e){}
+    }, 1500);
+  }
+
+  function bam(e){
+    if(!S) return;
+    if(e.target === S.el) return;                         /* chạm nhầm ra ngoài: không đóng, khỏi mất công làm lại */
+    var b = e.target.closest ? e.target.closest('[data-l]') : null; if(!b || b.hasAttribute('disabled')) return;
+    var l = b.getAttribute('data-l');
+    if(l !== 'dong' && l !== 'luu' && l !== 'bo') themLuot();
+    if(l === 'dong') dong();
+    else if(l === 've') veChinh();
+    else if(l === 'gps') layDung(b);
+    else if(l === 'gg') veGG();
+    else if(l === 'dan') dan();
+    else if(l === 'nhan') nhanDan();
+    else if(l === 'ghim') veGhim();
+    else if(l === 'tim') timCho();
+    else if(l === 'toi'){ q('.cvt-ds').hidden = true; if(S.map){ S.map.invalidateSize(); S.map.setView([+b.getAttribute('data-a'), +b.getAttribute('data-b')], 16); } }
+    else if(l === 'chot') chotGhim();
+    else if(l === 'luu'){ if(S.vt) tra(S.vt); }
+    else if(l === 'bo') tra(null);
+  }
+  function tra(v){ var f = S.xong; v = sach(v); dong(); if(typeof f === 'function') f(v); }
+  function lui(){ if(S && S.man !== 'chinh') veChinh(); else dong(); }
+  function dong(tuLuot){
+    if(!S) return; var s = S; dungMap(); S = null;
+    D.removeEventListener('keydown', phim, true);
+    try{ if(s.el.open && s.el.close) s.el.close(); }catch(e){}
+    s.el.remove(); D.body.style.overflow = s.cuon;
+    try{ if(s.truoc && s.truoc.isConnected && s.truoc.focus) s.truoc.focus({preventScroll:true}); }catch(e){}
+    if(!tuLuot) boLuot();
+  }
+  /* ── nút Trở về ◁ của điện thoại: đang ở trang con thì về trang chọn, đang ở trang chọn thì đóng; app không nghe lượt này ── */
+  function cuaTa(){ try{ return !!(history.state && history.state.cvt === LUOT.ma); }catch(e){ return false; } }
+  function themLuot(){ if(LUOT.co || LUOT.bo) return; try{ if(!cuaTa()) history.pushState({cvt:LUOT.ma}, ''); LUOT.co = true; }catch(e){} }
+  function boLuot(){
+    if(!LUOT.co) return; LUOT.co = false;
+    if(cuaTa()){ LUOT.bo++; setTimeout(function(){ LUOT.bo = 0; }, 1500); try{ history.back(); }catch(e){ LUOT.bo = 0; } }
+  }
+  function nghePop(e){                                    /* true = lượt Trở về này của khối, app đừng nghe */
+    if(LUOT.bo > 0){ LUOT.bo--; return true; }
+    if(!S) return false;
+    if(!LUOT.co){ dong(true); return false; }             /* chưa kịp có lượt riêng ⇒ đóng bảng, app vẫn nghe như thường */
+    if(cuaTa()) return false;                             /* lượt của khối khác nằm trên lượt này */
+    LUOT.co = false;
+    if(S.man !== 'chinh') veChinh(); else dong(true);     /* lượt mới thêm lại ở cú chạm kế tiếp (Chrome bỏ qua lượt thêm không do người chạm) */
+    return true;
+  }
+  /* popstate trên window chạy theo thứ tự đăng ký ⇒ phải nghe ở đầu trang: app có sẵn khối nhỏ [MT1] thì nối vào đó; app chưa có thì gắn DAU-TRANG (xem CACH-GAN.md) */
+  W.__cvtPop = nghePop;
+  if(!W.__cvtNghe){
+    if(W.__mtbNghe){ var mtb = W.__mtbPop; W.__mtbPop = function(e){ return nghePop(e) || !!(mtb && mtb.call(W, e)); }; }
+    else W.addEventListener('popstate', function(e){ if(nghePop(e)) e.stopImmediatePropagation(); }, true);
+  }
+
+  W.ChonViTri = {ban:2, o:o, lay:lay, dat:dat, mo:mo, nut:nut, url:url, urlXem:urlXem, sach:sach, doc:doc};
+})();
+/* ═══ HẾT [CVT1] ═══ */
+</script>
+<!-- ═══ HẾT [CVT1] ═══ -->
 </body>
 </html>
