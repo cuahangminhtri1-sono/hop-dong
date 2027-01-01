@@ -508,7 +508,7 @@ const CFG = {
 };
 
 /* Số hỗ trợ — dùng lại ở nút nổi 📞 Hotline và ở các màn hình cổng. */
-const APP_VER = "2026-12-31-HD115";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
+const APP_VER = "2027-01-01-HD116";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
 const HOTLINE = (CFG.hotline||"").replace(/[^\d+]/g,"");
 const soDep   = t => t.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const DONG_HOTRO = HOTLINE ? `<p class="xs mo" style="text-align:center;margin-top:16px">Cần hỗ trợ hoặc chỉnh sửa? `
@@ -775,6 +775,7 @@ const STORE = {
     this.banRuc(c); return o;
   },
   xoa(c, id){
+    xoaKem(c, DB[c].find(x=>x.id===id));   /* [HD116] */
     DB[c] = DB[c].filter(x=>x.id!==id);
     (XOA[c] = XOA[c]||[]).push(id);
     this.banRuc(c);
@@ -842,10 +843,10 @@ const STORE = {
       (this.moi||[]).forEach(([c,id,v])=>{ if(v === undefined) delete SH[c][id]; else SH[c][id] = v; });   /* [HD109] giữ bản máy chủ nhận được trong lúc đang ghi */
       COLS.forEach(c=>{ const g = new Set(daGuiXoa[c]); XOA[c] = (XOA[c]||[]).filter(id=>!g.has(id)); });
       tinhBan(); luuBanSao();
-      if(xong === true){ this.cho = false; if(!im) toast("Đã lưu " + n + " thay đổi"); }
+      if(xong === true){ this.cho = false; henDonXoa(500); if(!im) toast("Đã lưu " + n + " thay đổi"); }
       else{                                            // hết giờ chờ = đang ngoại tuyến
         this.cho = true;
-        Promise.all(lo).then(()=>{ this.cho = false; capNhatNutLuu(); }, (e)=>{ BS.ep = true; luuBanSao(); if(e && e.code === "permission-denied") bv4BiChoi(); });   /* [BV4] · [HD115] gửi trễ bị chối ⇒ lần mở sau đọc trọn cho khớp máy chủ */
+        Promise.all(lo).then(()=>{ this.cho = false; capNhatNutLuu(); henDonXoa(500); }, (e)=>{ BS.ep = true; luuBanSao(); if(e && e.code === "permission-denied") bv4BiChoi(); });   /* [BV4] · [HD115] gửi trễ bị chối ⇒ lần mở sau đọc trọn cho khớp máy chủ */
         if(!im) toast("Đã lưu vào máy — tự gửi lên khi có mạng");
       }
     }catch(e){ toast("Chưa lưu được — sẽ thử lại khi có mạng", 1); console.error(e); }
@@ -883,7 +884,7 @@ function capNhatNutLuu(){
   else if(STORE.cho){ b.className="sync dirty"; t.textContent="Đang gửi…"; }
   else { b.className="sync"; t.textContent="Đã lưu"; }
 }
-window.addEventListener("online", ()=>{ capNhatNutLuu(); STORE.ghi(true); henChuyenKy(4000); });
+window.addEventListener("online", ()=>{ capNhatNutLuu(); STORE.ghi(true); henChuyenKy(4000); henDonXoa(6000); });
 window.addEventListener("offline", ()=>{ capNhatNutLuu(); toast("Mất mạng — vẫn ghi được, có mạng sẽ tự gửi lên"); });
 window.addEventListener("beforeunload", e=>{ if(STORE.ban.size){ e.preventDefault(); e.returnValue=""; } });
 
@@ -1145,7 +1146,7 @@ onAuthStateChanged(auth, async u=>{
     if(!conHan(LIC)) return (LIC && LIC.canmang) ? congCanMang(LIC.canmang) : congGiaHan();   /* [BV4] */
     await STORE.nap();
     khoiDong();
-    henChuyenKy(8000);   /* [HD115] chữ ký cũ còn nằm trong hồ sơ ⇒ chuyển dần sang kho ảnh */
+    henDonXoa(9000); henChuyenKy(8000);   /* [HD115] chữ ký cũ còn nằm trong hồ sơ ⇒ chuyển dần sang kho ảnh */
     try{ if(window.BV5) window.BV5.daMo({ ok:true, until:(LIC && LIC.vv !== true && Number(LIC.hanMs) > 0) ? new Date(Number(LIC.hanMs)) : null }); }catch(e){}   /* [BV5] */
     try{ if(window.BV4 && !bv4LaChu()){ window.BV4.henHetHan("hd", LIC && LIC.vv !== true ? (Number(LIC.hanMs)||0) : 0, bv4KiemHan); window.BV4.nhip("hd", ()=>UID, ()=>bv4Hoi(UID), bv4BiChoi); } }catch(e){}   /* [BV4] tới giờ hết hạn tự khoá · 3 giờ xác nhận máy chủ 1 lần */
   }catch(e){
@@ -2219,11 +2220,51 @@ async function chuyenKy(){
       o = DB[c].find(x=>x.id===id);
       if(!o || o.kyKhach !== anh){ m.deleteObject(r).catch(()=>{}); continue; }   // trong lúc gửi đã ký lại / đã xoá
       try{ await khoViec("ky","readwrite",k=>k.put(anh, p)); }catch(e){}
+      if(o.kyP && o.kyP !== p) choXoaKem("k:" + o.kyP);   /* [HD116] ký lại ⇒ ảnh chữ ký cũ xoá luôn */
       KY_MAY[p] = anh; o.kyKhach = url; o.kyP = p; STORE.luu(c, o);
       if(++xong % 20 === 0) await STORE.ghi(true);
     }
   }catch(e){ if(e && /unauthorized|unauthenticated|quota|retry-limit/.test(e.code||"")) _kyNghi = true; console.warn("chuyenKy", e && (e.code||e.message)); }
   finally{ _kyChay = false; if(xong && UID === u) STORE.ghi(true); }
+}
+/* ═══ [HD116] XOÁ LÀ SẠCH: xoá hợp đồng / phiếu ⇒ xoá luôn ảnh chữ ký trên kho ảnh; xoá chuyến ⇒ xoá link tra cứu (có tên, số điện thoại khách);
+   xoá xe ⇒ xoá link định vị + vị trí cuối. Máy chủ nhận việc xoá hồ sơ XONG mới xoá phần kèm; mất mạng thì nhớ lại, có mạng làm nốt.
+   Hồ sơ nào còn dùng tới (máy chủ không cho xoá, máy khác còn giữ) thì để yên. Việc dọn 7 ngày / lần bên dưới vẫn chạy để vét. */
+let _xkHen = null, _xkChay = false;
+const khoaXK = ()=>`${CFG.app}_choxoa_${UID}`;
+function docXK(){ try{ const a = JSON.parse(localStorage.getItem(khoaXK()) || "[]"); return Array.isArray(a) ? a.filter(x=>typeof x === "string") : []; }catch(e){ return []; } }
+function ghiXK(a){ try{ a.length ? localStorage.setItem(khoaXK(), JSON.stringify(a.slice(-500))) : localStorage.removeItem(khoaXK()); }catch(e){} }
+function choXoaKem(x){ if(!UID) return; const a = docXK(); if(!a.includes(x)){ a.push(x); ghiXK(a); } }
+function xoaKem(c, o){
+  if(!o || !UID) return;
+  if(o.kyP) choXoaKem("k:" + o.kyP);
+  if(c === "chuyen" && o.share) choXoaKem("s:" + o.share);
+  if(c === "xe"){ choXoaKem("v:" + o.id); try{ const t = localStorage.getItem("hd_link_" + o.id); if(t){ choXoaKem("s:" + t); localStorage.removeItem("hd_link_" + o.id); } }catch(e){} }
+}
+function henDonXoa(ms){ clearTimeout(_xkHen); _xkHen = setTimeout(donXoaKem, ms||500); }
+async function donXoaKem(){
+  if(_xkChay || !UID || !navigator.onLine || SH.__ch === undefined || STORE.ban.size || STORE.cho || STORE.dangGhi) return;   // còn việc chưa gửi: gửi xong sẽ gọi lại
+  const u = UID, a = docXK(); if(!a.length) return; _xkChay = true;
+  try{
+    for(const x of a){
+      if(UID !== u) return;
+      const k = x.slice(0,2), id = x.slice(2);
+      try{
+        if(k === "k:"){
+          if(id.startsWith(`u/${u}/hd/`) && !KY_COLS.some(c=>DB[c].some(o=>o.kyP === id))){
+            const { m, st } = await khoAnh();
+            try{ await m.deleteObject(m.ref(st, id)); }catch(e){ if(!/object-not-found/.test(e.code||"")) throw e; }
+            delete KY_MAY[id]; khoViec("ky","readwrite",q=>q.delete(id)).catch(()=>{});
+          }
+        }else if(k === "s:"){
+          if(!DB.chuyen.some(o=>o.share === id)){ const r = doc(fdb, "shares_"+CFG.app, id); if((await getDoc(r)).exists()) await deleteDoc(r); }
+        }else if(k === "v:"){
+          if(!DB.xe.some(o=>o.id === id)) await deleteDoc(doc(fdb, duong("vitri"), id));
+        }
+      }catch(e){ console.warn("donXoaKem", x.slice(0,2), e && (e.code||e.message)); continue; }   // chưa xoá được: lần sau làm tiếp
+      if(UID === u) ghiXK(docXK().filter(y=>y !== x));
+    }
+  }finally{ _xkChay = false; }
 }
 /* Dọn ảnh chữ ký không hồ sơ nào còn dùng (ký lại, xoá hợp đồng / phiếu). CHỈ gọi ngay sau khi đọc trọn máy chủ; ảnh dưới 2 ngày để yên. */
 async function donKhoKy(){
@@ -2470,7 +2511,7 @@ if(CHIA) xemLinkChiaSe(CHIA);
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-const APP_ID = "hd", APP_VERSION = "2026-12-31-HD115";
+const APP_ID = "hd", APP_VERSION = "2027-01-01-HD116";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
@@ -4809,7 +4850,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, setDoc, writeBatch, onSnapshot, serverTimestamp, increment, Bytes } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2026-12-31-HD115", ver:"GTT3" };
+const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2027-01-01-HD116", ver:"GTT3" };
 if (window.__GTT__) return;
 const API = window.__GTT__ = { ver: GT.ver, app: GT.app };
 const PROJ = "so-no-cc57a";
@@ -5388,7 +5429,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2026-12-31-HD115", ver:"KX1" };
+const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2027-01-01-HD116", ver:"KX1" };
 if (window.__KX1__) return;
 const API = window.__KX1__ = { ver: KX.ver, app: KX.app };
 const PROJ = "so-no-cc57a", CHU = "cuahangminhtri1@gmail.com", HOT = "0977823979", K_CN = "kx1_cn_" + KX.app;
