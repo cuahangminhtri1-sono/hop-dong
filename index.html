@@ -508,7 +508,7 @@ const CFG = {
 };
 
 /* Số hỗ trợ — dùng lại ở nút nổi 📞 Hotline và ở các màn hình cổng. */
-const APP_VER = "2027-01-01-HD117";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
+const APP_VER = "2027-01-01-HD118";   /* [BV5] số bản — app Quản Trị (Trạm phát hành) đọc dòng này */
 const HOTLINE = (CFG.hotline||"").replace(/[^\d+]/g,"");
 const soDep   = t => t.replace(/^(\d{4})(\d{3})(\d{3})$/, "$1 $2 $3");
 const DONG_HOTRO = HOTLINE ? `<p class="xs mo" style="text-align:center;margin-top:16px">Cần hỗ trợ hoặc chỉnh sửa? `
@@ -2518,7 +2518,7 @@ if(CHIA) xemLinkChiaSe(CHIA);
 <script type="module">
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
 import { getFirestore, collection, addDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
-const APP_ID = "hd", APP_VERSION = "2027-01-01-HD117";
+const APP_ID = "hd", APP_VERSION = "2027-01-01-HD118";
 const FB = { apiKey:"AIzaSyA_kjQ-CdASRkf50Glz3kQajlkD5qGWC4k", authDomain:"so-no-cc57a.firebaseapp.com",
   projectId:"so-no-cc57a", storageBucket:"so-no-cc57a.firebasestorage.app",
   messagingSenderId:"571694791559", appId:"1:571694791559:web:8e409728a520e2d370b122" };
@@ -4857,7 +4857,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, setDoc, writeBatch, onSnapshot, serverTimestamp, increment, Bytes } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2027-01-01-HD117", ver:"GTT3" };
+const GT = { app:"hd", fbTen:"[DEFAULT]", buildMac:"2027-01-01-HD118", ver:"GTT3" };
 if (window.__GTT__) return;
 const API = window.__GTT__ = { ver: GT.ver, app: GT.app };
 const PROJ = "so-no-cc57a";
@@ -5436,7 +5436,7 @@ import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/
 import { getFirestore, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 (function(){
 "use strict";
-const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2027-01-01-HD117", ver:"KX1" };
+const KX = { app:"hd", fbTen:"[DEFAULT]", ten:"Xe Hợp Đồng", buildMac:"2027-01-01-HD118", ver:"KX1" };
 if (window.__KX1__) return;
 const API = window.__KX1__ = { ver: KX.ver, app: KX.app };
 const PROJ = "so-no-cc57a", CHU = "cuahangminhtri1@gmail.com", HOT = "0977823979", K_CN = "kx1_cn_" + KX.app;
@@ -7815,7 +7815,7 @@ try{
 
   /* ───── bảng chọn vị trí ───── */
   var S = null;      /* phiên đang mở */
-  var LUOT = {co:false, bo:0, ma:'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)};
+  var LUOT = {n:0, bo:0, ma:'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)};
   function q(s){ return S && S.el ? S.el.querySelector(s) : null; }
   function bao(s){ var b = q('.cvt-bao'); if(b) b.textContent = s || ''; if(b && s) try{ b.scrollIntoView({block:'nearest'}); }catch(e){} }
 
@@ -7837,7 +7837,7 @@ try{
     ['click','mousedown','touchstart','pointerdown','input','change','keyup'].forEach(function(k){ el.addEventListener(k, function(e){ e.stopPropagation(); }, {passive:true}); });
     el.addEventListener('click', bam);
     D.addEventListener('keydown', phim, true);
-    themLuot(); veChinh();
+    themLuot(1); veChinh();
   }
   function phim(e){
     if(!S) return;
@@ -8014,7 +8014,7 @@ try{
     if(e.target === S.el) return;                         /* chạm nhầm ra ngoài: không đóng, khỏi mất công làm lại */
     var b = e.target.closest ? e.target.closest('[data-l]') : null; if(!b || b.hasAttribute('disabled')) return;
     var l = b.getAttribute('data-l');
-    if(l !== 'dong' && l !== 'luu' && l !== 'bo') themLuot();
+    if(l !== 'dong' && l !== 'luu' && l !== 'bo') themLuot(l === 'gg' || l === 'ghim' || S.man !== 'chinh' ? 2 : 1);
     if(l === 'dong') dong();
     else if(l === 've') veChinh();
     else if(l === 'gps') layDung(b);
@@ -8039,19 +8039,22 @@ try{
     if(!tuLuot) boLuot();
   }
   /* ── nút Trở về ◁ của điện thoại: đang ở trang con thì về trang chọn, đang ở trang chọn thì đóng; app không nghe lượt này ── */
-  function cuaTa(){ try{ return !!(history.state && history.state.cvt === LUOT.ma); }catch(e){ return false; } }
-  function themLuot(){ if(LUOT.co || LUOT.bo) return; try{ if(!cuaTa()) history.pushState({cvt:LUOT.ma}, ''); LUOT.co = true; }catch(e){} }
+  function oLuot(){ try{ var h = history.state; return h && h.cvt === LUOT.ma ? +h.b || 1 : 0; }catch(e){ return 0; } }   /* đang đứng ở lượt thứ mấy của khối (0 = lượt của app) */
+  function themLuot(b){                                   /* trang chọn cần 1 lượt, trang con cần 2 ⇒ bấm Trở về liền mấy cái vẫn lùi từng trang, không thoát app */
+    if(LUOT.bo) return; LUOT.n = Math.max(LUOT.n, oLuot());
+    try{ while(LUOT.n < b){ history.pushState({cvt:LUOT.ma, b:LUOT.n + 1}, ''); LUOT.n++; } }catch(e){}
+  }
   function boLuot(){
-    if(!LUOT.co) return; LUOT.co = false;
-    if(cuaTa()){ LUOT.bo++; setTimeout(function(){ LUOT.bo = 0; }, 1500); try{ history.back(); }catch(e){ LUOT.bo = 0; } }
+    if(!LUOT.n) return; LUOT.n = 0; var b = oLuot();
+    if(b){ LUOT.bo++; setTimeout(function(){ LUOT.bo = 0; }, 1500); try{ history.go(-b); }catch(e){ LUOT.bo = 0; } }
   }
   function nghePop(e){                                    /* true = lượt Trở về này của khối, app đừng nghe */
     if(LUOT.bo > 0){ LUOT.bo--; return true; }
     if(!S) return false;
-    if(!LUOT.co){ dong(true); return false; }             /* chưa kịp có lượt riêng ⇒ đóng bảng, app vẫn nghe như thường */
-    if(cuaTa()) return false;                             /* lượt của khối khác nằm trên lượt này */
-    LUOT.co = false;
-    if(S.man !== 'chinh') veChinh(); else dong(true);     /* lượt mới thêm lại ở cú chạm kế tiếp (Chrome bỏ qua lượt thêm không do người chạm) */
+    if(!LUOT.n){ dong(true); return false; }              /* chưa kịp có lượt riêng ⇒ đóng bảng, app vẫn nghe như thường */
+    var b = oLuot(); if(b >= LUOT.n) return false;        /* lượt của khối khác nằm trên lượt này */
+    LUOT.n = b;
+    if(S.man !== 'chinh' && b) veChinh(); else dong();    /* đóng thì bỏ luôn lượt còn dư */
     return true;
   }
   /* popstate trên window chạy theo thứ tự đăng ký ⇒ phải nghe ở đầu trang: app có sẵn khối nhỏ [MT1] thì nối vào đó; app chưa có thì gắn DAU-TRANG (xem CACH-GAN.md) */
@@ -8061,7 +8064,7 @@ try{
     else W.addEventListener('popstate', function(e){ if(nghePop(e)) e.stopImmediatePropagation(); }, true);
   }
 
-  W.ChonViTri = {ban:2, o:o, lay:lay, dat:dat, mo:mo, nut:nut, url:url, urlXem:urlXem, sach:sach, doc:doc};
+  W.ChonViTri = {ban:3, o:o, lay:lay, dat:dat, mo:mo, nut:nut, url:url, urlXem:urlXem, sach:sach, doc:doc};
 })();
 /* ═══ HẾT [CVT1] ═══ */
 </script>
